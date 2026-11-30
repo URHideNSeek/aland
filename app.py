@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 import cv2
 from scenario import Scenario, assumptions, degrade
 import json
+from sample_library import LIBRARY, VIEWS, sample_sequence
 
 st.set_page_config(page_title="ALand | Landing-Site Baselines", layout="wide")
 st.title("ALand — Autonomous Landing Research Lab")
@@ -107,30 +108,39 @@ with st.sidebar:
     st.metric("Ideal nadir footprint (m)",f"{info['ideal_nadir_width_m']:.1f}")
     st.caption("Environment and map availability are recorded labels, not implemented perception inputs. Thermal, radar and range simulation are not implemented.")
     st.download_button("Export assumptions",json.dumps(info,indent=2),"scenario.json","application/json")
-uploads=st.file_uploader("Upload aerial images (order: highest altitude to lowest)",type=["png","jpg","jpeg"],accept_multiple_files=True)
-if not uploads:
-    st.info("Upload one or more images to begin. Multi-altitude images must be spatially registered for meaningful B2/B3 comparisons.")
-    st.stop()
+st.subheader("Choose your imagery")
+source=st.radio("Image source",["Sample library","Upload your own images"],horizontal=True)
 frames=[]
-for f in uploads:
-    try:
-        im=Image.open(io.BytesIO(f.getvalue())).convert("RGB")
-        im.thumbnail((1100,1100))
-        frames.append(im)
-    except Exception as exc:
-        st.warning(f"Unable to read {f.name}: {exc}")
-if not frames:st.stop()
+names=[]
+if source=="Sample library":
+    library_choice=st.selectbox("Sample environment",LIBRARY)
+    frames=sample_sequence(library_choice)
+    names=[f"{library_choice} — {v}" for v in VIEWS]
+    st.caption("Synthetic drawings; successive crops of one image, not independent altitude observations. Use the sidebar to explore illustrative lighting and weather degradation.")
+else:
+    uploads=st.file_uploader("Upload aerial images in observation order",type=["png","jpg","jpeg"],accept_multiple_files=True)
+    for f in uploads or []:
+        try:
+            im=Image.open(io.BytesIO(f.getvalue())).convert("RGB")
+            im.thumbnail((1100,1100))
+            frames.append(im)
+            names.append(f.name)
+        except Exception as exc:
+            st.warning(f"Unable to read {f.name}: {exc}")
+if not frames:
+    st.info("Upload images or select the sample library.")
+    st.stop()
 if apply_degradation:
     frames=[degrade(im,scenario) for im in frames]
 if not visible:
     st.warning("Visible camera disabled; image analysis unavailable.")
     st.stop()
-idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {uploads[i].name}")
+idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {names[i]}")
 alt=st.number_input("Altitude of selected observation (ft AGL; metadata only)",min_value=0,max_value=10000,value=250,step=25)
 tile=st.slider("Candidate window size (pixels)",32,180,72,8)
 cutoff=st.slider("Appearance score threshold (not a safety probability)",0.10,0.95,0.55,0.05)
 method=st.radio("Select analysis",["B1","B2","B3","Compare"],horizontal=True)
-st.image(frames[idx],caption=f"Original observation {idx+1} | reported altitude {alt} ft",use_container_width=True)
+st.image(frames[idx],caption=f"Observation {idx+1} | {names[idx]} | hypothetical altitude {alt} ft",use_container_width=True)
 if st.button("▶ Play analysis",type="primary"):
     results=run_baselines(frames[idx],frames[:idx],tile,cutoff)
     st.session_state["results"]=results
