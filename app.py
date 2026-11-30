@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw
 import cv2
 from scenario import Scenario, assumptions, degrade
 import json
+from sensor_demo import observations
 from sample_library import LIBRARY, VIEWS, sample_sequence
 
 st.set_page_config(page_title="ALand | Landing-Site Baselines", layout="wide")
@@ -112,13 +113,18 @@ with st.sidebar:
         ground_snow=st.checkbox("Snow-covered ground",help="Applies an illustrative pale surface overlay when degradation is enabled; not a snow segmentation model.")
     with st.expander("Sensors and GPS", expanded=True):
         visible=st.checkbox("Visible forward + downward cameras",True,help="Enables current downward visible analysis; forward rendering is not implemented.")
-        for label in ["GNSS mode","INS / IMU","Thermal / LWIR camera","Forward IR camera","Active radar","Downward LiDAR altimeter","Barometer"]:
+        thermal=st.checkbox("Thermal / LWIR camera",True,help="Shows a false-color grayscale proxy, not measured thermal radiation.")
+        infrared=st.checkbox("Forward IR camera",True,help="Shows a grayscale display proxy, not measured infrared or forward geometry.")
+        radar=st.checkbox("Active radar · transmission enabled",False,help="Changes channel status only; no physical radar returns are modeled.")
+        lidar=st.checkbox("Downward LiDAR altimeter",True,help="Enables hypothetical single-beam flat-ground range.")
+        for label in ["GNSS mode","INS / IMU","Barometer"]:
             st.checkbox(label+" (not implemented)",disabled=True,help="Reserved for multisensor model; no observation is currently generated.")
     with st.expander("Reference map and trust"):
         map_available=st.checkbox("Georeferenced map available (metadata only)",help="Recorded in exported assumptions; does not change scoring.")
     with st.expander("Camera and ranging assumptions"):
         width=st.selectbox("Visible camera width (pixels)",[640,1280,1920,3840,4096],index=4,disabled=not visible,help="Sampling cap for illustrative degradation; cannot recover detail absent from source.")
         fov=st.slider("Visible horizontal field of view (degrees)",30,110,70,disabled=not visible,help="Changes ideal flat-ground footprint, not uploaded image geometry.")
+        lidar_max=st.number_input("Selected LiDAR maximum range (m)",5.,1000.,100.,step=10.,disabled=not lidar,help="Nominal range limit; no return above this distance.")
     with st.expander("Accuracy budgets and update rates"):
         st.caption("Not implemented in the current image-only model.")
     with st.expander("Initialization and fault injection"):
@@ -156,11 +162,19 @@ if not frames:
     st.stop()
 if apply_degradation:
     frames=[degrade(im,scenario) for im in frames]
-if not visible:
-    st.warning("Visible camera disabled; image analysis unavailable.")
-    st.stop()
 idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {names[i]}",help="Select the current observation; earlier frames supply illustrative history.")
 alt=altitude
+with st.expander("Sensor observation demonstrations",expanded=True):
+    outputs=observations(frames[idx],scenario,thermal,infrared,radar,lidar,lidar_max)
+    for label,value in outputs.items():
+        if isinstance(value,Image.Image):
+            st.image(value,caption=label,use_container_width=True)
+        else:
+            st.write(label,":",value if value is not None else "Unavailable")
+    st.caption("Spectral proxies use the same downward source; no forward geometry or calibrated multisensor fusion is implied.")
+if not visible:
+    st.warning("Visible camera disabled; appearance scoring unavailable.")
+    st.stop()
 method=st.radio("Select analysis",["B1","B2","B3","Compare"],horizontal=True,help="Choose the appearance baseline or overlap comparison.")
 st.image(frames[idx],caption=f"Observation {idx+1} | {names[idx]} | hypothetical altitude {alt} ft",use_container_width=True)
 if st.button("▶ Play analysis",type="primary",help="Run offline image analysis for current settings."):
