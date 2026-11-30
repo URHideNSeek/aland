@@ -108,8 +108,8 @@ with st.sidebar:
         rain=st.selectbox("Rain",["None","Low","Medium","High"],help="Applies illustrative visible quality multipliers, not measured rainfall rates.")
         snow=st.selectbox("Falling snow",["None","Low","Medium","High"],help="Applies illustrative visible quality multipliers, not measured snowfall rates.")
         wet=st.checkbox("Wet / obscured sensor window",help="Reduces modeled optical quality by 35 percent.")
-        overcast=st.checkbox("Overcast (not implemented)",disabled=True,help="Reserved for future illumination model.")
-        ground_snow=st.checkbox("Snow-covered ground (not implemented)",disabled=True,help="Reserved for future scene rendering.")
+        overcast=st.checkbox("Overcast",help="Reduces assumed optical quality by 25 percent.")
+        ground_snow=st.checkbox("Snow-covered ground",help="Applies an illustrative pale surface overlay when degradation is enabled; not a snow segmentation model.")
     with st.expander("Sensors and GPS", expanded=True):
         visible=st.checkbox("Visible forward + downward cameras",True,help="Enables current downward visible analysis; forward rendering is not implemented.")
         for label in ["GNSS mode","INS / IMU","Thermal / LWIR camera","Forward IR camera","Active radar","Downward LiDAR altimeter","Barometer"]:
@@ -124,10 +124,10 @@ with st.sidebar:
     with st.expander("Initialization and fault injection"):
         st.caption("Not implemented in the current image-only model.")
     with st.expander("Landing research",expanded=True):
-        apply_degradation=st.checkbox("Apply illustrative image degradation",help="Apply modeled brightness, contrast, blur and sampling to images before scoring.")
+        apply_degradation=st.checkbox("Apply illustrative image degradation",value=True,help="Apply modeled brightness, contrast, blur and sampling to images before scoring.")
         tile=st.slider("Candidate window size (pixels)",32,180,72,8,help="Size of square appearance-analysis windows.")
         cutoff=st.slider("Appearance score threshold (not a safety probability)",0.10,0.95,0.55,0.05,help="Minimum heuristic appearance score for candidate inclusion.")
-    scenario=Scenario(environment,lighting,visibility,rain,snow,wet,width,fov,altitude,map_available,visible)
+    scenario=Scenario(environment,lighting,visibility,rain,snow,wet,width,fov,altitude,map_available,visible,overcast,ground_snow)
     info=assumptions(scenario)
     st.metric("Assumed optical quality index",f"{info['quality_index']:.2f}")
     st.metric("Ideal nadir footprint (m)",f"{info['ideal_nadir_width_m']:.1f}")
