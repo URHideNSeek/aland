@@ -2,14 +2,16 @@
 from PIL import Image, ImageDraw, ImageEnhance
 import random
 
-LIBRARY = ["Suburban neighborhood", "Rural fields", "Urban blocks"]
+LIBRARY = ["Suburban neighborhood", "Rural fields", "Urban blocks", "Open field"]
 VIEWS = ["Wide overview", "Neighborhood", "Local area", "Close view"]
 
 def sample_sequence(environment):
     rng=random.Random(42+LIBRARY.index(environment))
     im=Image.new("RGB",(1600,1600),"#81966a")
     d=ImageDraw.Draw(im)
-    if environment=="Rural fields":
+    if environment=="Open field":
+        d.rectangle((0,0,1600,1600),fill="#8c9c70")
+    elif environment=="Rural fields":
         for x in range(0,1600,320):
             for y in range(0,1600,400):
                 d.rectangle((x,y,x+315,y+395),fill=rng.choice(["#a6a56a","#778c51","#b4a77c"]))
@@ -28,7 +30,7 @@ def sample_sequence(environment):
                 d.rectangle((a+8,b+8,a+w+8,b+h+8),fill="#55594f")
                 d.rectangle((a,b,a+w,b+h),fill=rng.choice(["#9b8174","#777b80","#b3a49a"]))
                 d.line((a+w//2,b,a+w//2,b+h),fill="#d0c4b5",width=2)
-    for _ in range(180 if environment!="Rural fields" else 55):
+    for _ in range(0 if environment=="Open field" else (180 if environment!="Rural fields" else 55)):
         x,y=rng.randrange(20,1580),rng.randrange(20,1580)
         r=rng.randrange(8,23)
         d.ellipse((x-r+6,y-r+6,x+r+6,y+r+6),fill="#52664c")
