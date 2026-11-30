@@ -5,9 +5,11 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw
 import cv2
+from scenario import Scenario, assumptions, degrade
+import json
 
 st.set_page_config(page_title="ALand | Landing-Site Baselines", layout="wide")
-st.title("ALand — Landing-Site Baseline Explorer")
+st.title("ALand — Autonomous Landing Research Lab")
 st.caption("Research prototype · heuristic candidate regions are NOT verified safe landing locations")
 
 def candidates(img, tile=72, min_score=0.36):
@@ -85,6 +87,26 @@ def compare(result):
                 hit["items"].append(item);hit["methods"].add(name)
     return groups
 
+with st.sidebar:
+    st.header("Offline scenario controls")
+    environment=st.selectbox("Environment",["Suburban","Urban","Built rural","Open field"])
+    lighting=st.selectbox("Illumination",["Day","Dusk","Night lit","Night unlit"])
+    visibility=st.select_slider("Visibility (m)",[50,100,200,500,1000,2000,5000,10000],value=10000)
+    rain=st.selectbox("Rain",["None","Low","Medium","High"])
+    snow=st.selectbox("Snow",["None","Low","Medium","High"])
+    wet=st.checkbox("Wet sensor window")
+    visible=st.checkbox("Visible camera available",True)
+    width=st.selectbox("Camera width (pixels)",[640,1280,1920,3840,4096],index=1)
+    fov=st.slider("Horizontal FOV (degrees)",30,110,70)
+    altitude=st.slider("Hypothetical altitude (ft AGL)",10,1500,1000)
+    map_available=st.checkbox("Preloaded map available (metadata only)")
+    apply_degradation=st.checkbox("Apply illustrative image degradation")
+    scenario=Scenario(environment,lighting,visibility,rain,snow,wet,width,fov,altitude,map_available,visible)
+    info=assumptions(scenario)
+    st.metric("Assumed optical quality index",f"{info['quality_index']:.2f}")
+    st.metric("Ideal nadir footprint (m)",f"{info['ideal_nadir_width_m']:.1f}")
+    st.caption("Environment and map availability are recorded labels, not implemented perception inputs. Thermal, radar and range simulation are not implemented.")
+    st.download_button("Export assumptions",json.dumps(info,indent=2),"scenario.json","application/json")
 uploads=st.file_uploader("Upload aerial images (order: highest altitude to lowest)",type=["png","jpg","jpeg"],accept_multiple_files=True)
 if not uploads:
     st.info("Upload one or more images to begin. Multi-altitude images must be spatially registered for meaningful B2/B3 comparisons.")
@@ -98,6 +120,11 @@ for f in uploads:
     except Exception as exc:
         st.warning(f"Unable to read {f.name}: {exc}")
 if not frames:st.stop()
+if apply_degradation:
+    frames=[degrade(im,scenario) for im in frames]
+if not visible:
+    st.warning("Visible camera disabled; image analysis unavailable.")
+    st.stop()
 idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {uploads[i].name}")
 alt=st.number_input("Altitude of selected observation (ft AGL; metadata only)",min_value=0,max_value=10000,value=250,step=25)
 tile=st.slider("Candidate window size (pixels)",32,180,72,8)
@@ -107,8 +134,8 @@ st.image(frames[idx],caption=f"Original observation {idx+1} | reported altitude 
 if st.button("▶ Play analysis",type="primary"):
     results=run_baselines(frames[idx],frames[:idx],tile,cutoff)
     st.session_state["results"]=results
-    st.session_state["signature"]=(idx,tile,cutoff,tuple(hashlib.sha256(f.getvalue()).hexdigest() for f in uploads))
-sig=(idx,tile,cutoff,tuple(hashlib.sha256(f.getvalue()).hexdigest() for f in uploads))
+    st.session_state["signature"]=(idx,tile,cutoff,tuple(hashlib.sha256(im.tobytes()).hexdigest() for im in frames))
+sig=(idx,tile,cutoff,tuple(hashlib.sha256(im.tobytes()).hexdigest() for im in frames))
 if st.session_state.get("signature")!=sig:
     st.info("Press Play analysis to compute results for this image and these settings.")
     st.stop()
