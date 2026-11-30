@@ -10,6 +10,15 @@ import json
 from sample_library import LIBRARY, VIEWS, sample_sequence
 
 st.set_page_config(page_title="ALand | Landing-Site Baselines", layout="wide")
+st.markdown("""<style>
+.stApp {background: #f4f7fb;}
+h1,h2,h3 {color:#102c47;}
+[data-testid="stMetric"] {background:white;border:1px solid #dce5ef;border-radius:12px;padding:16px;}
+[data-testid="stSidebar"] {background:#e9eff6;}
+.block-container {padding-top:4rem;}
+[data-testid="stMetricLabel"] {white-space:normal;}
+[data-testid="stMetricValue"] {font-size:1.7rem;}
+</style>""", unsafe_allow_html=True)
 st.title("ALand — Autonomous Landing Research Lab")
 st.caption("Research prototype · heuristic candidate regions are NOT verified safe landing locations")
 
@@ -89,36 +98,51 @@ def compare(result):
     return groups
 
 with st.sidebar:
-    st.header("Offline scenario controls")
-    environment=st.selectbox("Environment",["Suburban","Urban","Built rural","Open field"])
-    lighting=st.selectbox("Illumination",["Day","Dusk","Night lit","Night unlit"])
-    visibility=st.select_slider("Visibility (m)",[50,100,200,500,1000,2000,5000,10000],value=10000)
-    rain=st.selectbox("Rain",["None","Low","Medium","High"])
-    snow=st.selectbox("Snow",["None","Low","Medium","High"])
-    wet=st.checkbox("Wet sensor window")
-    visible=st.checkbox("Visible camera available",True)
-    width=st.selectbox("Camera width (pixels)",[640,1280,1920,3840,4096],index=1)
-    fov=st.slider("Horizontal FOV (degrees)",30,110,70)
-    altitude=st.slider("Hypothetical altitude (ft AGL)",10,1500,1000)
-    map_available=st.checkbox("Preloaded map available (metadata only)")
-    apply_degradation=st.checkbox("Apply illustrative image degradation")
+    st.header("Scenario controls")
+    with st.expander("Aircraft and mission", expanded=True):
+        altitude=st.slider("Altitude AGL (ft)",20,1500,300,step=10,help="Hypothetical altitude used in optical attenuation and ideal footprint calculations; not measured altitude of uploaded imagery.")
+        environment=st.selectbox("Built environment",["Suburban","Urban","Built rural","Open field"],help="Selects synthetic library geometry. Uploaded imagery is unchanged.")
+    with st.expander("Light and weather", expanded=True):
+        lighting=st.selectbox("Illumination",["Day","Dusk","Night lit","Night unlit"],help="Changes assumed optical quality and brightness when degradation is enabled.")
+        visibility=st.select_slider("Meteorological visibility (m)",[50,100,200,500,1000,2000,5000,10000],value=10000,help="Atmospheric attenuation distance in meters; illustrative exponential model.")
+        rain=st.selectbox("Rain",["None","Low","Medium","High"],help="Applies illustrative visible quality multipliers, not measured rainfall rates.")
+        snow=st.selectbox("Falling snow",["None","Low","Medium","High"],help="Applies illustrative visible quality multipliers, not measured snowfall rates.")
+        wet=st.checkbox("Wet / obscured sensor window",help="Reduces modeled optical quality by 35 percent.")
+        overcast=st.checkbox("Overcast (not implemented)",disabled=True,help="Reserved for future illumination model.")
+        ground_snow=st.checkbox("Snow-covered ground (not implemented)",disabled=True,help="Reserved for future scene rendering.")
+    with st.expander("Sensors and GPS", expanded=True):
+        visible=st.checkbox("Visible forward + downward cameras",True,help="Enables current downward visible analysis; forward rendering is not implemented.")
+        for label in ["GNSS mode","INS / IMU","Thermal / LWIR camera","Forward IR camera","Active radar","Downward LiDAR altimeter","Barometer"]:
+            st.checkbox(label+" (not implemented)",disabled=True,help="Reserved for multisensor model; no observation is currently generated.")
+    with st.expander("Reference map and trust"):
+        map_available=st.checkbox("Georeferenced map available (metadata only)",help="Recorded in exported assumptions; does not change scoring.")
+    with st.expander("Camera and ranging assumptions"):
+        width=st.selectbox("Visible camera width (pixels)",[640,1280,1920,3840,4096],index=4,disabled=not visible,help="Sampling cap for illustrative degradation; cannot recover detail absent from source.")
+        fov=st.slider("Visible horizontal field of view (degrees)",30,110,70,disabled=not visible,help="Changes ideal flat-ground footprint, not uploaded image geometry.")
+    with st.expander("Accuracy budgets and update rates"):
+        st.caption("Not implemented in the current image-only model.")
+    with st.expander("Initialization and fault injection"):
+        st.caption("Not implemented in the current image-only model.")
+    with st.expander("Landing research",expanded=True):
+        apply_degradation=st.checkbox("Apply illustrative image degradation",help="Apply modeled brightness, contrast, blur and sampling to images before scoring.")
+        tile=st.slider("Candidate window size (pixels)",32,180,72,8,help="Size of square appearance-analysis windows.")
+        cutoff=st.slider("Appearance score threshold (not a safety probability)",0.10,0.95,0.55,0.05,help="Minimum heuristic appearance score for candidate inclusion.")
     scenario=Scenario(environment,lighting,visibility,rain,snow,wet,width,fov,altitude,map_available,visible)
     info=assumptions(scenario)
     st.metric("Assumed optical quality index",f"{info['quality_index']:.2f}")
     st.metric("Ideal nadir footprint (m)",f"{info['ideal_nadir_width_m']:.1f}")
-    st.caption("Environment and map availability are recorded labels, not implemented perception inputs. Thermal, radar and range simulation are not implemented.")
-    st.download_button("Export assumptions",json.dumps(info,indent=2),"scenario.json","application/json")
+    st.download_button("Export assumptions",json.dumps(info,indent=2),"scenario.json","application/json",help="Download current model assumptions.")
 st.subheader("Choose your imagery")
-source=st.radio("Image source",["Sample library","Upload your own images"],horizontal=True)
+source=st.radio("Image source",["Sample library","Upload your own images"],horizontal=True,help="Choose synthetic samples or your own image sequence.")
 frames=[]
 names=[]
 if source=="Sample library":
-    library_choice=st.selectbox("Sample environment",LIBRARY)
+    library_choice={"Suburban":"Suburban neighborhood","Urban":"Urban blocks","Built rural":"Rural fields","Open field":"Open field"}[environment]
     frames=sample_sequence(library_choice)
     names=[f"{library_choice} — {v}" for v in VIEWS]
     st.caption("Synthetic drawings; successive crops of one image, not independent altitude observations. Use the sidebar to explore illustrative lighting and weather degradation.")
 else:
-    uploads=st.file_uploader("Upload aerial images in observation order",type=["png","jpg","jpeg"],accept_multiple_files=True)
+    uploads=st.file_uploader("Upload aerial images in observation order",type=["png","jpg","jpeg"],accept_multiple_files=True,help="Upload PNG or JPEG images in observation order.")
     for f in uploads or []:
         try:
             im=Image.open(io.BytesIO(f.getvalue())).convert("RGB")
@@ -135,13 +159,11 @@ if apply_degradation:
 if not visible:
     st.warning("Visible camera disabled; image analysis unavailable.")
     st.stop()
-idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {names[i]}")
-alt=st.number_input("Altitude of selected observation (ft AGL; metadata only)",min_value=0,max_value=10000,value=250,step=25)
-tile=st.slider("Candidate window size (pixels)",32,180,72,8)
-cutoff=st.slider("Appearance score threshold (not a safety probability)",0.10,0.95,0.55,0.05)
-method=st.radio("Select analysis",["B1","B2","B3","Compare"],horizontal=True)
+idx=st.select_slider("Observation",options=list(range(len(frames))),format_func=lambda i:f"{i+1}: {names[i]}",help="Select the current observation; earlier frames supply illustrative history.")
+alt=altitude
+method=st.radio("Select analysis",["B1","B2","B3","Compare"],horizontal=True,help="Choose the appearance baseline or overlap comparison.")
 st.image(frames[idx],caption=f"Observation {idx+1} | {names[idx]} | hypothetical altitude {alt} ft",use_container_width=True)
-if st.button("▶ Play analysis",type="primary"):
+if st.button("▶ Play analysis",type="primary",help="Run offline image analysis for current settings."):
     results=run_baselines(frames[idx],frames[:idx],tile,cutoff)
     st.session_state["results"]=results
     st.session_state["signature"]=(idx,tile,cutoff,tuple(hashlib.sha256(im.tobytes()).hexdigest() for im in frames))
