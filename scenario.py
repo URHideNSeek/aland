@@ -16,11 +16,13 @@ class Scenario:
     altitude_ft: int = 1000
     map_available: bool = False
     visible: bool = True
+    overcast: bool = False
+    ground_snow: bool = False
 
 def quality(s):
     levels = {"None":0., "Low":.25, "Medium":.6, "High":1.}
     light = {"Day":1., "Dusk":.65, "Night lit":.35, "Night unlit":.08}[s.lighting]
-    return light * math.exp(-s.altitude_ft*.3048/max(1,s.visibility_m)) * (1-.55*levels[s.rain]) * (1-.7*levels[s.snow]) * (.65 if s.wet_window else 1.) if s.visible else 0.
+    return light * (.75 if s.overcast else 1.) * math.exp(-s.altitude_ft*.3048/max(1,s.visibility_m)) * (1-.55*levels[s.rain]) * (1-.7*levels[s.snow]) * (.65 if s.wet_window else 1.) if s.visible else 0.
 
 def footprint(s):
     return 2*s.altitude_ft*.3048*math.tan(math.radians(s.fov_deg/2))
@@ -31,6 +33,8 @@ def degrade(image,s):
     if not s.visible:
         return Image.new("RGB",im.size)
     q=quality(s)
+    if s.ground_snow:
+        im=Image.blend(im,Image.new("RGB",im.size,"#e8edf2"),.45)
     w=min(im.width,s.camera_width)
     im=im.resize((w,max(1,round(im.height*w/im.width))))
     im=ImageEnhance.Brightness(im).enhance(.15+.85*q)
